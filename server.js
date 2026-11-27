@@ -3,7 +3,10 @@ const session = require('express-session');
 const multer = require('multer');
 const crypto = require('crypto');
 const fs = require('fs');
+const fsp = require('fs/promises');
+const os = require('os');
 const path = require('path');
+const { createStore } = require('./storage');
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -25,21 +28,15 @@ const USERS = {
 };
 
 const ROOT = __dirname;
-// Where uploaded files and the database live. Point STORAGE_DIR at a
-// persistent disk/volume when hosting, so uploads survive redeploys.
+// Without Supabase, files are kept under STORAGE_DIR (default: this folder).
 const STORAGE_DIR = process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : ROOT;
-const DATA_DIR = path.join(STORAGE_DIR, 'data');
-const UPLOAD_DIR = path.join(STORAGE_DIR, 'uploads');
-const IMAGE_DIR = path.join(UPLOAD_DIR, 'images');
-const MUSIC_DIR = path.join(UPLOAD_DIR, 'music');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
-
-for (const dir of [DATA_DIR, IMAGE_DIR, MUSIC_DIR]) {
-  fs.mkdirSync(dir, { recursive: true });
-}
+const store = createStore(STORAGE_DIR);
+const TMP_DIR = path.join(os.tmpdir(), 'bday-uploads');
+fs.mkdirSync(TMP_DIR, { recursive: true });
 
 // ---------------------------------------------------------------------------
-// Tiny JSON "database"
+// Site data (message, captions, photo and song lists), kept in memory and
+// saved to the store after every change.
 // ---------------------------------------------------------------------------
 const DEFAULT_DB = {
   settings: {
@@ -50,22 +47,21 @@ const DEFAULT_DB = {
   music: [],
 };
 
-function loadDb() {
-  try {
-    const db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-    return { ...DEFAULT_DB, ...db, settings: { ...DEFAULT_DB.settings, ...db.settings } };
-  } catch {
-    return JSON.parse(JSON.stringify(DEFAULT_DB));
-  }
+let db;
+
+function withDefaults(saved) {
+  const base = JSON.parse(JSON.stringify(DEFAULT_DB));
+  if (!saved) return base;
+  return { ...base, ...saved, settings: { ...base.settings, ...saved.settings } };
 }
 
-function saveDb(db) {
-  const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DB_FILE);
+// Saves run one after another so an older save never overwrites a newer one.
+let saveChain = Promise.resolve();
+function saveDb() {
+  const snapshot = JSON.parse(JSON.stringify(db));
+  saveChain = saveChain.catch(() => {}).then(() => store.writeDb(snapshot));
+  return saveChain;
 }
-
-let db = loadDb();
 
 // ---------------------------------------------------------------------------
 // Uploads
@@ -99,10 +95,10 @@ function extensionFor(file, types) {
   return Object.values(types).includes(ext) || (ext === '.jpeg' && types['image/jpeg']) ? ext : null;
 }
 
-function makeUploader(dir, types, maxMb) {
+function makeUploader(types, maxMb) {
   return multer({
     storage: multer.diskStorage({
-      destination: dir,
+      destination: TMP_DIR,
       filename: (req, file, cb) => {
         cb(null, crypto.randomBytes(16).toString('hex') + extensionFor(file, types));
       },
@@ -115,8 +111,33 @@ function makeUploader(dir, types, maxMb) {
   });
 }
 
-const uploadImages = makeUploader(IMAGE_DIR, IMAGE_TYPES, 25).array('images', 50);
-const uploadMusic = makeUploader(MUSIC_DIR, AUDIO_TYPES, 50).array('music', 20);
+// Supabase's free plan accepts files up to 50 MB, so stay under that.
+const uploadImages = makeUploader(IMAGE_TYPES, 20).array('images', 30);
+const uploadMusic = makeUploader(AUDIO_TYPES, 45).array('music', 10);
+
+// Move freshly uploaded temp files into the store, one at a time.
+// Always cleans up the temp files; on failure, also removes any that made it in.
+async function storeUploads(kind, files) {
+  const done = [];
+  try {
+    for (const f of files) {
+      await store.saveFile(kind, f.filename, f.path, f.mimetype);
+      done.push(f);
+    }
+  } catch (err) {
+    await Promise.all(done.map((f) => store.removeFile(kind, f.filename).catch(() => {})));
+    throw err;
+  } finally {
+    await Promise.all(files.map((f) => fsp.rm(f.path, { force: true })));
+  }
+}
+
+// Lets async route handlers report errors as JSON.
+const wrap = (fn) => (req, res, next) =>
+  fn(req, res, next).catch((err) => {
+    console.error(err);
+    res.status(500).json({ error: err.message || 'Something went wrong.' });
+  });
 
 // Run a multer middleware and turn its errors into JSON responses.
 function handleUpload(uploader) {
@@ -186,8 +207,13 @@ app.use('/css', express.static(path.join(ROOT, 'public', 'css')));
 app.use('/js', express.static(path.join(ROOT, 'public', 'js')));
 
 // Uploaded media is only visible to logged-in users.
-app.use('/media/images', requireLogin, express.static(IMAGE_DIR, { fallthrough: false }));
-app.use('/media/music', requireLogin, express.static(MUSIC_DIR, { fallthrough: false }));
+app.get('/media/:kind/:file', requireLogin, wrap(async (req, res) => {
+  const { kind, file } = req.params;
+  if (!['images', 'music'].includes(kind) || !/^[a-f0-9]{32}\.[a-z0-9]{2,5}$/.test(file)) {
+    return res.sendStatus(404);
+  }
+  await store.send(kind, file, res);
+}));
 
 // ----- Auth -----
 // Very small brute-force guard: max 10 failed attempts per IP per 15 minutes.
@@ -250,18 +276,19 @@ app.get('/api/content', requireLogin, (req, res) => {
 });
 
 // ----- Admin: settings -----
-app.put('/api/settings', requireAdmin, (req, res) => {
+app.put('/api/settings', requireAdmin, wrap(async (req, res) => {
   const { title, message } = req.body || {};
   if (typeof title === 'string') db.settings.title = title.slice(0, 120);
   if (typeof message === 'string') db.settings.message = message.slice(0, 2000);
-  saveDb(db);
+  await saveDb();
   res.json(db.settings);
-});
+}));
 
 // ----- Admin: images -----
-app.post('/api/images', requireAdmin, handleUpload(uploadImages), (req, res) => {
+app.post('/api/images', requireAdmin, handleUpload(uploadImages), wrap(async (req, res) => {
   const files = req.files || [];
   if (!files.length) return res.status(400).json({ error: 'No images were uploaded.' });
+  await storeUploads('images', files);
   const caption = typeof req.body.caption === 'string' ? req.body.caption.slice(0, 300) : '';
   const added = files.map((f) => ({
     id: crypto.randomUUID(),
@@ -271,31 +298,32 @@ app.post('/api/images', requireAdmin, handleUpload(uploadImages), (req, res) => 
     addedAt: new Date().toISOString(),
   }));
   db.images.push(...added);
-  saveDb(db);
+  await saveDb();
   res.json({ added: added.length });
-});
+}));
 
-app.patch('/api/images/:id', requireAdmin, (req, res) => {
+app.patch('/api/images/:id', requireAdmin, wrap(async (req, res) => {
   const img = db.images.find((i) => i.id === req.params.id);
   if (!img) return res.status(404).json({ error: 'Image not found.' });
   if (typeof req.body.caption === 'string') img.caption = req.body.caption.slice(0, 300);
-  saveDb(db);
+  await saveDb();
   res.json(img);
-});
+}));
 
-app.delete('/api/images/:id', requireAdmin, (req, res) => {
+app.delete('/api/images/:id', requireAdmin, wrap(async (req, res) => {
   const idx = db.images.findIndex((i) => i.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Image not found.' });
   const [img] = db.images.splice(idx, 1);
-  fs.rm(path.join(IMAGE_DIR, path.basename(img.file)), { force: true }, () => {});
-  saveDb(db);
+  await saveDb();
+  await store.removeFile('images', img.file);
   res.json({ ok: true });
-});
+}));
 
 // ----- Admin: music -----
-app.post('/api/music', requireAdmin, handleUpload(uploadMusic), (req, res) => {
+app.post('/api/music', requireAdmin, handleUpload(uploadMusic), wrap(async (req, res) => {
   const files = req.files || [];
   if (!files.length) return res.status(400).json({ error: 'No songs were uploaded.' });
+  await storeUploads('music', files);
   const added = files.map((f) => ({
     id: crypto.randomUUID(),
     file: f.filename,
@@ -303,21 +331,33 @@ app.post('/api/music', requireAdmin, handleUpload(uploadMusic), (req, res) => {
     addedAt: new Date().toISOString(),
   }));
   db.music.push(...added);
-  saveDb(db);
+  await saveDb();
   res.json({ added: added.length });
-});
+}));
 
-app.delete('/api/music/:id', requireAdmin, (req, res) => {
+app.delete('/api/music/:id', requireAdmin, wrap(async (req, res) => {
   const idx = db.music.findIndex((m) => m.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Song not found.' });
   const [song] = db.music.splice(idx, 1);
-  fs.rm(path.join(MUSIC_DIR, path.basename(song.file)), { force: true }, () => {});
-  saveDb(db);
+  await saveDb();
+  await store.removeFile('music', song.file);
   res.json({ ok: true });
-});
+}));
+
+// Health check for hosts like Render.
+app.get('/healthz', (req, res) => res.send('ok'));
 
 app.use((req, res) => res.redirect('/'));
 
-app.listen(PORT, () => {
-  console.log(`Birthday website running on http://localhost:${PORT}`);
+async function start() {
+  await store.init();
+  db = withDefaults(await store.readDb());
+  app.listen(PORT, () => {
+    console.log(`Birthday website running on http://localhost:${PORT} (storage: ${store.name})`);
+  });
+}
+
+start().catch((err) => {
+  console.error('Failed to start:', err.message);
+  process.exit(1);
 });
