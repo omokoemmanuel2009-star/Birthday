@@ -363,9 +363,45 @@ app.get('/healthz', (req, res) => res.send('ok'));
 
 app.use((req, res) => res.redirect('/'));
 
+// Songs placed in seed/music/ are added to the playlist once, the first time
+// the site starts with them, exactly as if the admin had uploaded them. She
+// can remove them from the admin page like any other song.
+async function seedMusic() {
+  const dir = path.join(ROOT, 'seed', 'music');
+  if (!fs.existsSync(dir)) return;
+  db.seededMusic = db.seededMusic || [];
+  let added = 0;
+  for (const original of fs.readdirSync(dir).sort()) {
+    const ext = path.extname(original).toLowerCase();
+    if (!Object.values(AUDIO_TYPES).includes(ext) || db.seededMusic.includes(original)) continue;
+    const file = crypto.randomBytes(16).toString('hex') + ext;
+    const tmp = path.join(TMP_DIR, file);
+    await fsp.copyFile(path.join(dir, original), tmp);
+    const type = Object.keys(AUDIO_TYPES).find((t) => AUDIO_TYPES[t] === ext);
+    try {
+      await store.saveFile('music', file, tmp, type);
+    } finally {
+      await fsp.rm(tmp, { force: true });
+    }
+    db.music.push({
+      id: crypto.randomUUID(),
+      file,
+      name: original.replace(/\.[^.]+$/, ''),
+      addedAt: new Date().toISOString(),
+    });
+    db.seededMusic.push(original);
+    added += 1;
+  }
+  if (added) {
+    await saveDb();
+    console.log(`Added ${added} song(s) from seed/music to the playlist.`);
+  }
+}
+
 async function start() {
   await store.init();
   db = withDefaults(await store.readDb());
+  await seedMusic().catch((err) => console.warn('Could not add seed music:', err.message));
   app.listen(PORT, () => {
     console.log(`Birthday website running on http://localhost:${PORT} (storage: ${store.name})`);
   });
