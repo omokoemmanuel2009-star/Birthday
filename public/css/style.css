@@ -270,7 +270,7 @@ main { position: relative; z-index: 1; }
   grid-template-columns: repeat(auto-fit, minmax(220px, 260px));
   justify-content: center;
   gap: 22px;
-  padding: 0 16px 120px;
+  padding: 0 16px 50px;
   max-width: 1200px;
   margin: 0 auto;
 }
@@ -290,6 +290,27 @@ main { position: relative; z-index: 1; }
 .polaroid:hover { transform: rotate(0deg) scale(1.04); z-index: 2; }
 .polaroid img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: 2px; }
 .polaroid .cap { margin-top: 10px; font-family: 'Great Vibes', cursive; font-size: 1.4rem; min-height: 1.4rem; line-height: 1.2; }
+
+.videos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 420px));
+  justify-content: center;
+  gap: 24px;
+  padding: 0 16px 120px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.video-card {
+  background: #fff;
+  color: var(--ink);
+  padding: 10px 10px 14px;
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  text-align: center;
+}
+.video-card video { width: 100%; aspect-ratio: 16 / 10; display: block; background: #000; border-radius: 4px; }
+.video-card .cap { margin-top: 10px; font-family: 'Great Vibes', cursive; font-size: 1.4rem; line-height: 1.2; }
+.video-card .cap:empty { display: none; }
 
 .empty { text-align: center; padding: 30px 16px 120px; opacity: 0.85; }
 
@@ -389,7 +410,7 @@ main { position: relative; z-index: 1; }
   display: flex;
   flex-direction: column;
 }
-.admin-item img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.admin-item img, .admin-item video { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #000; }
 .admin-item .body { padding: 10px; display: grid; gap: 8px; }
 .admin-item input { padding: 8px 10px; font-size: 0.85rem; }
 
@@ -424,6 +445,7 @@ main { position: relative; z-index: 1; }
   .slide-nav.prev { left: 22px; }
   .slide-nav.next { right: 22px; }
   .grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .videos { grid-template-columns: 1fr; }
   .polaroid .cap { font-size: 1.1rem; }
   .player .track { max-width: 110px; }
   .admin-grid { grid-template-columns: repeat(2, 1fr); }

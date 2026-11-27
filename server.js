@@ -44,6 +44,7 @@ const DEFAULT_DB = {
     message: 'Every picture here is a memory I treasure with you. ❤️',
   },
   images: [],
+  videos: [],
   music: [],
 };
 
@@ -73,6 +74,12 @@ const IMAGE_TYPES = {
   'image/webp': '.webp',
   'image/heic': '.heic',
   'image/heif': '.heif',
+};
+const VIDEO_TYPES = {
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/x-m4v': '.m4v',
+  'video/webm': '.webm',
 };
 const AUDIO_TYPES = {
   'audio/mpeg': '.mp3',
@@ -114,6 +121,7 @@ function makeUploader(types, maxMb) {
 // Supabase's free plan accepts files up to 50 MB, so stay under that.
 const uploadImages = makeUploader(IMAGE_TYPES, 20).array('images', 30);
 const uploadMusic = makeUploader(AUDIO_TYPES, 45).array('music', 10);
+const uploadVideos = makeUploader(VIDEO_TYPES, 45).array('videos', 10);
 
 // Move freshly uploaded temp files into the store, one at a time.
 // Always cleans up the temp files; on failure, also removes any that made it in.
@@ -209,7 +217,7 @@ app.use('/js', express.static(path.join(ROOT, 'public', 'js')));
 // Uploaded media is only visible to logged-in users.
 app.get('/media/:kind/:file', requireLogin, wrap(async (req, res) => {
   const { kind, file } = req.params;
-  if (!['images', 'music'].includes(kind) || !/^[a-f0-9]{32}\.[a-z0-9]{2,5}$/.test(file)) {
+  if (!['images', 'videos', 'music'].includes(kind) || !/^[a-f0-9]{32}\.[a-z0-9]{2,5}$/.test(file)) {
     return res.sendStatus(404);
   }
   await store.send(kind, file, res);
@@ -271,6 +279,7 @@ app.get('/api/content', requireLogin, (req, res) => {
   res.json({
     settings: db.settings,
     images: db.images.map((i) => ({ ...i, url: `/media/images/${i.file}` })),
+    videos: db.videos.map((v) => ({ ...v, url: `/media/videos/${v.file}` })),
     music: db.music.map((m) => ({ ...m, url: `/media/music/${m.file}` })),
   });
 });
@@ -284,40 +293,45 @@ app.put('/api/settings', requireAdmin, wrap(async (req, res) => {
   res.json(db.settings);
 }));
 
-// ----- Admin: images -----
-app.post('/api/images', requireAdmin, handleUpload(uploadImages), wrap(async (req, res) => {
-  const files = req.files || [];
-  if (!files.length) return res.status(400).json({ error: 'No images were uploaded.' });
-  await storeUploads('images', files);
-  const caption = typeof req.body.caption === 'string' ? req.body.caption.slice(0, 300) : '';
-  const added = files.map((f) => ({
-    id: crypto.randomUUID(),
-    file: f.filename,
-    name: f.originalname,
-    caption,
-    addedAt: new Date().toISOString(),
+// ----- Admin: images and videos (both have captions) -----
+function captionedMediaRoutes(kind, uploader, label) {
+  app.post(`/api/${kind}`, requireAdmin, handleUpload(uploader), wrap(async (req, res) => {
+    const files = req.files || [];
+    if (!files.length) return res.status(400).json({ error: `No ${label}s were uploaded.` });
+    await storeUploads(kind, files);
+    const caption = typeof req.body.caption === 'string' ? req.body.caption.slice(0, 300) : '';
+    const added = files.map((f) => ({
+      id: crypto.randomUUID(),
+      file: f.filename,
+      name: f.originalname,
+      caption,
+      addedAt: new Date().toISOString(),
+    }));
+    db[kind].push(...added);
+    await saveDb();
+    res.json({ added: added.length });
   }));
-  db.images.push(...added);
-  await saveDb();
-  res.json({ added: added.length });
-}));
 
-app.patch('/api/images/:id', requireAdmin, wrap(async (req, res) => {
-  const img = db.images.find((i) => i.id === req.params.id);
-  if (!img) return res.status(404).json({ error: 'Image not found.' });
-  if (typeof req.body.caption === 'string') img.caption = req.body.caption.slice(0, 300);
-  await saveDb();
-  res.json(img);
-}));
+  app.patch(`/api/${kind}/:id`, requireAdmin, wrap(async (req, res) => {
+    const item = db[kind].find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: `That ${label} was not found.` });
+    if (typeof req.body.caption === 'string') item.caption = req.body.caption.slice(0, 300);
+    await saveDb();
+    res.json(item);
+  }));
 
-app.delete('/api/images/:id', requireAdmin, wrap(async (req, res) => {
-  const idx = db.images.findIndex((i) => i.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: 'Image not found.' });
-  const [img] = db.images.splice(idx, 1);
-  await saveDb();
-  await store.removeFile('images', img.file);
-  res.json({ ok: true });
-}));
+  app.delete(`/api/${kind}/:id`, requireAdmin, wrap(async (req, res) => {
+    const idx = db[kind].findIndex((i) => i.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: `That ${label} was not found.` });
+    const [item] = db[kind].splice(idx, 1);
+    await saveDb();
+    await store.removeFile(kind, item.file);
+    res.json({ ok: true });
+  }));
+}
+
+captionedMediaRoutes('images', uploadImages, 'image');
+captionedMediaRoutes('videos', uploadVideos, 'video');
 
 // ----- Admin: music -----
 app.post('/api/music', requireAdmin, handleUpload(uploadMusic), wrap(async (req, res) => {

@@ -5,6 +5,7 @@ async function refresh() {
   $('title').value = content.settings.title;
   $('message').value = content.settings.message;
   renderImages(content.images);
+  renderVideos(content.videos);
   renderMusic(content.music);
 }
 
@@ -23,22 +24,24 @@ $('settings-form').addEventListener('submit', async (e) => {
   }
 });
 
-// ---------- Images ----------
-function renderImages(images) {
-  $('image-count').textContent = images.length;
-  const list = $('image-list');
+// ---------- Photos and videos ----------
+function renderCaptioned({ items, kind, label, list, count }) {
+  count.textContent = items.length;
   list.innerHTML = '';
-  if (!images.length) {
-    list.append(el('p', { class: 'hint', text: 'No pictures yet.' }));
+  if (!items.length) {
+    list.append(el('p', { class: 'hint', text: `No ${label}s yet.` }));
     return;
   }
-  for (const img of images) {
-    const caption = el('input', { type: 'text', value: img.caption || '', placeholder: 'Caption', maxlength: '300', 'aria-label': 'Caption' });
+  for (const item of items) {
+    const preview = kind === 'videos'
+      ? el('video', { src: item.url + '#t=0.1', controls: '', preload: 'metadata', playsinline: '' })
+      : el('img', { src: item.url, alt: item.caption || item.name, loading: 'lazy' });
+    const caption = el('input', { type: 'text', value: item.caption || '', placeholder: 'Caption', maxlength: '300', 'aria-label': 'Caption' });
     const save = el('button', {
       class: 'btn small ghost', type: 'button', text: 'Save caption',
       onclick: async () => {
         try {
-          await api(`/api/images/${img.id}`, {
+          await api(`/api/${kind}/${item.id}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ caption: caption.value }),
@@ -50,22 +53,27 @@ function renderImages(images) {
     const del = el('button', {
       class: 'btn small danger', type: 'button', text: 'Remove',
       onclick: async () => {
-        if (!confirm('Remove this picture?')) return;
+        if (!confirm(`Remove this ${label}?`)) return;
         try {
-          await api(`/api/images/${img.id}`, { method: 'DELETE' });
-          toast('Picture removed');
+          await api(`/api/${kind}/${item.id}`, { method: 'DELETE' });
+          toast(`${label[0].toUpperCase() + label.slice(1)} removed`);
           refresh();
         } catch (err) { toast(err.message, true); }
       },
     });
     list.append(
       el('div', { class: 'admin-item' }, [
-        el('img', { src: img.url, alt: img.caption || img.name, loading: 'lazy' }),
+        preview,
         el('div', { class: 'body' }, [caption, el('div', { class: 'row' }, [save, del])]),
       ])
     );
   }
 }
+
+const renderImages = (items) =>
+  renderCaptioned({ items, kind: 'images', label: 'picture', list: $('image-list'), count: $('image-count') });
+const renderVideos = (items) =>
+  renderCaptioned({ items, kind: 'videos', label: 'video', list: $('video-list'), count: $('video-count') });
 
 // ---------- Music ----------
 function renderMusic(music) {
@@ -145,6 +153,13 @@ setupUpload({
   submit: $('image-submit'), field: 'images', url: '/api/images',
   defaultLabel: 'Click or drop pictures here',
   extra: (data) => data.append('caption', $('caption').value),
+});
+
+setupUpload({
+  form: $('video-form'), input: $('video-input'), drop: $('video-drop'), label: $('video-label'),
+  submit: $('video-submit'), field: 'videos', url: '/api/videos',
+  defaultLabel: 'Click or drop videos here',
+  extra: (data) => data.append('caption', $('video-caption').value),
 });
 
 setupUpload({

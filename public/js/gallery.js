@@ -19,6 +19,8 @@ async function init() {
   images = content.images;
   songs = shuffle(content.music);
   renderPhotos();
+  renderVideos(content.videos);
+  $('empty').hidden = images.length > 0 || content.videos.length > 0;
   setupMusic();
 }
 
@@ -35,10 +37,7 @@ function shuffle(arr) {
 function renderPhotos() {
   const grid = $('grid');
   grid.innerHTML = '';
-  if (!images.length) {
-    $('empty').hidden = false;
-    return;
-  }
+  if (!images.length) return;
   $('memories-title').hidden = false;
   $('slideshow').hidden = false;
 
@@ -87,6 +86,38 @@ $('lb-close').onclick = closeLightbox;
 $('lightbox').onclick = (e) => { if (e.target.id === 'lightbox') closeLightbox(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
 
+// ---------- Videos ----------
+// The background music pauses while a video plays, and picks up again after.
+let musicPausedForVideo = false;
+
+function renderVideos(videos) {
+  const box = $('videos');
+  box.innerHTML = '';
+  if (!videos.length) return;
+  $('videos-title').hidden = false;
+  for (const v of videos) {
+    // "#t=0.1" makes phones show the first frame instead of a black box.
+    const video = el('video', { src: v.url + '#t=0.1', controls: '', preload: 'metadata', playsinline: '' });
+    video.addEventListener('play', () => {
+      document.querySelectorAll('#videos video').forEach((other) => { if (other !== video) other.pause(); });
+      if (!audio.paused) {
+        musicPausedForVideo = true;
+        audio.pause();
+      }
+    });
+    const resume = () => {
+      const anyPlaying = [...document.querySelectorAll('#videos video')].some((x) => !x.paused);
+      if (musicPausedForVideo && !anyPlaying) {
+        musicPausedForVideo = false;
+        audio.play().catch(() => {});
+      }
+    };
+    video.addEventListener('pause', resume);
+    video.addEventListener('ended', resume);
+    box.append(el('div', { class: 'video-card' }, [video, el('div', { class: 'cap', text: v.caption || '' })]));
+  }
+}
+
 // ---------- Music ----------
 function setupMusic() {
   if (!songs.length) return;
@@ -100,7 +131,15 @@ function setupMusic() {
   });
   audio.addEventListener('play', updatePlayer);
   audio.addEventListener('pause', updatePlayer);
-  $('play').onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
+  $('play').onclick = () => {
+    musicPausedForVideo = false;
+    if (audio.paused) {
+      document.querySelectorAll('#videos video').forEach((v) => v.pause());
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  };
   $('skip').onclick = () => { loadSong(songIndex + 1); audio.play().catch(() => {}); };
 }
 

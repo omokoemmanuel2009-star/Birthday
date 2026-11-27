@@ -55,6 +55,25 @@
     </section>
 
     <section class="panel glass">
+      <h2>🎬 Videos <span class="count-badge" id="video-count">0</span></h2>
+      <p class="hint">Add videos (MP4, MOV, WEBM — up to 45 MB each, about a minute of phone video). The background music pauses while he watches one.</p>
+      <form id="video-form">
+        <label class="dropzone" id="video-drop">
+          <span class="big">🎞️</span>
+          <span id="video-label">Click or drop videos here</span>
+          <small>You can select several files at once</small>
+          <input type="file" id="video-input" name="videos" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.m4v,.webm" multiple />
+        </label>
+        <div>
+          <label for="video-caption">Caption (optional, applied to these uploads)</label>
+          <input id="video-caption" type="text" maxlength="300" placeholder="e.g. Dancing in the rain" />
+        </div>
+        <div class="row"><button class="btn" type="submit" id="video-submit">Upload videos</button></div>
+      </form>
+      <div class="admin-grid" id="video-list"></div>
+    </section>
+
+    <section class="panel glass">
       <h2>🎵 Background music <span class="count-badge" id="music-count">0</span></h2>
       <p class="hint">Add songs (MP3, M4A, WAV, OGG — up to 45 MB each). With more than one, they play as a shuffled playlist.</p>
       <form id="music-form">

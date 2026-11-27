@@ -19,7 +19,7 @@ class LocalStore {
   }
 
   async init() {
-    for (const dir of [path.dirname(this.dataFile), path.join(this.uploadDir, 'images'), path.join(this.uploadDir, 'music')]) {
+    for (const dir of [path.dirname(this.dataFile), path.join(this.uploadDir, 'images'), path.join(this.uploadDir, 'videos'), path.join(this.uploadDir, 'music')]) {
       await fsp.mkdir(dir, { recursive: true });
     }
   }

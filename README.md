@@ -47,14 +47,15 @@ ADMIN_PASSWORD="something-secret" SESSION_SECRET="long-random-string" npm start
 
 - **Login page** (`/`) – one form for both people; each is sent to their own page.
 - **Admin panel** (`/admin`) – upload many photos at once (JPG/PNG/GIF/WEBP, 20 MB each)
-  with an optional caption, edit or remove photos; upload/remove songs
+  with an optional caption, edit or remove photos; upload videos (MP4/MOV/WEBM, 45 MB each)
+  with captions; upload/remove songs
   (MP3/M4A/WAV/OGG, 45 MB each); edit the heading and message. "Preview his page"
   shows exactly what he'll see.
 - **Birthday page** (`/gallery`) – starts with a gift to tap (browsers only allow music
   after a tap), then confetti, the message, an auto-playing slideshow, a polaroid
-  gallery with full-screen view, and a floating music player. One song loops; several
+  gallery with full-screen view, a videos section (the music pauses while a video plays), and a floating music player. One song loops; several
   play as a shuffled playlist.
-- Photos, songs and `db.json` (message, captions, lists) are stored in a private Supabase
+- Photos, videos, songs and `db.json` (message, captions, lists) are stored in a private Supabase
   Storage bucket when Supabase is configured, otherwise in `uploads/` and `data/`.
   Uploaded files can only be loaded by someone who is logged in.
 
