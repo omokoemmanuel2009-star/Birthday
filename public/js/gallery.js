@@ -12,7 +12,7 @@ async function init() {
   const [me, content] = await Promise.all([api('/api/me'), api('/api/content')]);
   if (me.role === 'admin') $('admin-link').hidden = false;
 
-  $('title').textContent = content.settings.title;
+  setTitle(content.settings.title);
   $('message').textContent = content.settings.message;
   document.title = content.settings.title + ' 💖';
 
@@ -22,6 +22,20 @@ async function init() {
   renderVideos(content.videos);
   $('empty').hidden = images.length > 0 || content.videos.length > 0;
   setupMusic();
+}
+
+// The heading uses a gradient text effect that turns emojis into flat
+// shapes (or hides them on iPhone), so each emoji gets its own span that
+// opts out of the effect.
+const EMOJI = /(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|\p{Regional_Indicator}{2})/u;
+function setTitle(text) {
+  const h1 = $('title');
+  h1.textContent = '';
+  for (const part of text.split(EMOJI)) {
+    if (!part) continue;
+    if (EMOJI.test(part)) h1.append(el('span', { class: 'emoji', text: part }));
+    else h1.append(part);
+  }
 }
 
 function shuffle(arr) {
