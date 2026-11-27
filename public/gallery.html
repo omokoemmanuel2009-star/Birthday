@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Happy Birthday 💖</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Tap-to-open screen: browsers only allow music to start after a tap. -->
+  <div class="intro" id="intro">
+    <div>
+      <button class="gift" id="open-gift" aria-label="Open your surprise">🎁</button>
+      <h2 class="script">You have a surprise!</h2>
+      <p>Tap the gift to open it</p>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand script">Happy Birthday</div>
+    <div class="actions">
+      <a class="btn ghost small" href="/admin" id="admin-link" hidden>Back to admin</a>
+      <button class="btn ghost small" onclick="logout()">Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1 class="script" id="title"></h1>
+      <p id="message"></p>
+    </section>
+
+    <section class="slideshow" id="slideshow" hidden>
+      <div class="slide-frame" id="slide-frame">
+        <div class="slide-caption" id="slide-caption"></div>
+      </div>
+      <button class="slide-nav prev" id="prev" aria-label="Previous photo">‹</button>
+      <button class="slide-nav next" id="next" aria-label="Next photo">›</button>
+    </section>
+
+    <h2 class="section-title script" id="memories-title" hidden>Our Memories</h2>
+    <section class="grid" id="grid"></section>
+    <p class="empty" id="empty" hidden>Photos are on their way… 💌</p>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+    <button class="close" id="lb-close" aria-label="Close">×</button>
+    <img id="lb-img" alt="" />
+    <div class="cap" id="lb-cap"></div>
+  </div>
+
+  <div class="player glass" id="player" hidden>
+    <button id="play" aria-label="Play music">▶</button>
+    <button class="skip" id="skip" aria-label="Next song" hidden>⏭</button>
+    <div class="eq" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="track" id="track"></div>
+  </div>
+  <audio id="audio" preload="auto"></audio>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/gallery.js"></script>
+</body>
+</html>
