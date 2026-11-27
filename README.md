@@ -82,6 +82,12 @@ You don't need to create anything else; the site creates its private storage buc
 
 ### 2. Render (website)
 
+**Quickest way:** this repository includes `render.yaml`, which already holds the Supabase
+URL and all other settings. On Render click **New → Blueprint**, pick this repository, and
+fill in the two values it asks for: `SUPABASE_SECRET_KEY` and `ADMIN_PASSWORD`. Then click
+**Apply**. Or set it up by hand:
+
+
 1. Sign up at https://render.com with GitHub and click **New → Web Service**.
 2. Pick this repository and the branch that holds the code.
 3. Set **Language** `Node`, **Build Command** `npm install`, **Start Command** `npm start`,

@@ -1,0 +1,23 @@
+# Render Blueprint: Render → New → Blueprint → pick this repository.
+# Render will ask for the values marked "sync: false" (they are secrets and are
+# never stored in this file).
+services:
+  - type: web
+    name: birthday-site
+    runtime: node
+    plan: free
+    branch: claude/birthday-website-admin-panel-erb7df
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: SUPABASE_URL
+        value: https://khravpquxbuyqnhhzvvx.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
