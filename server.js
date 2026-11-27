@@ -25,8 +25,11 @@ const USERS = {
 };
 
 const ROOT = __dirname;
-const DATA_DIR = path.join(ROOT, 'data');
-const UPLOAD_DIR = path.join(ROOT, 'uploads');
+// Where uploaded files and the database live. Point STORAGE_DIR at a
+// persistent disk/volume when hosting, so uploads survive redeploys.
+const STORAGE_DIR = process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : ROOT;
+const DATA_DIR = path.join(STORAGE_DIR, 'data');
+const UPLOAD_DIR = path.join(STORAGE_DIR, 'uploads');
 const IMAGE_DIR = path.join(UPLOAD_DIR, 'images');
 const MUSIC_DIR = path.join(UPLOAD_DIR, 'music');
 const DB_FILE = path.join(DATA_DIR, 'db.json');

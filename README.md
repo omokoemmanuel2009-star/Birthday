@@ -33,6 +33,7 @@ Then open http://localhost:3000.
 | `VIEWER_USERNAME` / `VIEWER_PASSWORD` | `Birthdayboy` / `Iloveyou` | Birthday boy login |
 | `SESSION_SECRET` | random each start | Set this so logins survive restarts |
 | `COOKIE_SECURE` | `false` | Set to `true` when served over HTTPS |
+| `STORAGE_DIR` | project folder | Where `data/` and `uploads/` are kept; point at a persistent volume when hosting |
 
 Example:
 
@@ -54,9 +55,19 @@ ADMIN_PASSWORD="something-secret" SESSION_SECRET="long-random-string" npm start
 - Photos and songs are stored in `uploads/`, everything else in `data/db.json`.
   Uploaded files can only be loaded by someone who is logged in.
 
-## Hosting
+## Hosting (Railway)
 
-Any host that runs Node.js and keeps files on disk works (a small VPS, Render or
-Railway with a persistent disk, etc.). Keep `uploads/` and `data/` on persistent
-storage, otherwise uploaded photos disappear on redeploy. Serve it over HTTPS and set
-`COOKIE_SECURE=true`.
+1. Sign in at https://railway.com with GitHub, then **New Project → Deploy from GitHub repo**
+   and pick this repository (and this branch, if it isn't merged into `main`).
+2. In the service, open the **Variables** tab and add:
+   - `ADMIN_PASSWORD` = her secret password
+   - `SESSION_SECRET` = any long random text
+   - `COOKIE_SECURE` = `true`
+   - `STORAGE_DIR` = `/data`
+3. Add a **Volume** to the service (right-click the service or use the command palette)
+   with mount path `/data`. This is where photos and songs are stored; without it they
+   are lost on every redeploy.
+4. In **Settings → Networking**, click **Generate Domain** to get the public link.
+
+Railway runs `npm install` and `npm start` automatically. Any other Node.js host works the
+same way, as long as `STORAGE_DIR` points at persistent storage.
